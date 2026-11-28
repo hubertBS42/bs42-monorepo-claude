@@ -132,8 +132,12 @@ export function ProductView({
 
   const variant = offer.variantId ? details.variants[offer.variantId] : undefined
   const facts = variant ?? details.facts
-  // The variant's own images first, then the product's
-  const images = [...new Set([...(variant?.images ?? []), ...details.images])]
+  // The variant's own images first, then the product's, less those of its other variants (merged products hold every
+  // variant's photos, and a gold switch shouldn't show the black one); all the product's if that leaves none
+  const otherVariantImages = new Set(Object.entries(details.variants).flatMap(([id, other]) => (id === offer.variantId ? [] : other.images)))
+  const productImages = details.images.filter((url) => !otherVariantImages.has(url) || variant?.images.includes(url))
+  const images = [...new Set([...(variant?.images ?? []), ...productImages])]
+  if (!images.length) images.push(...details.images)
 
   // The variant goes in the URL, so the page can be shared and reloaded as it is, without a server round trip
   const pick = (choose: () => { variantId: string | null }) => {
