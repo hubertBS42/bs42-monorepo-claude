@@ -159,6 +159,18 @@ const templates = [
     }),
     "https://example.com/orders/1",
   ],
+  [
+    "staff alert with a linked detail",
+    StaffAlertEmail({
+      preview: "Product request",
+      heading: "Product request",
+      intro: "A store asked for a product.",
+      details: [{ label: "Link", value: "alibaba.com", href: "https://www.alibaba.com/product-detail/lock.html?spm=a2700" }],
+      action: null,
+      appName: "BS42",
+    }),
+    'href="https://www.alibaba.com/product-detail/lock.html?spm=a2700"',
+  ],
   ["order payment received", OrderPaymentReceived({ ...orderDetails, amountGhs: 41.33, paymentMethod: "Mobile money" }), "41.33"],
   [
     "order cancelled",

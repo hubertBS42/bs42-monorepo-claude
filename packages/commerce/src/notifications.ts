@@ -9,6 +9,7 @@ import { NotificationKind } from "@workspace/db/enums"
 import { sendEmail, StaffAlertEmail } from "@workspace/email"
 import { formatCurrency } from "@workspace/utils/currency"
 import { formatDate } from "@workspace/utils/date"
+import { siteName } from "@workspace/utils/text"
 import { BUSINESS_TYPE_LABELS } from "./trade-account-status"
 
 // Staff notifications, each an email and a notification in the console's bell (the Notification table):
@@ -20,7 +21,7 @@ import { BUSINESS_TYPE_LABELS } from "./trade-account-status"
 
 // action.path is a console path with ?workspace=, which has the console switch to the store (or the platform) the
 // page belongs to first (proxy.ts), for someone signed in to another
-type Alert = { subject: string; preview: string; heading: string; intro: string; details: { label: string; value: string }[]; action: { label: string; path: string } | null }
+type Alert = { subject: string; preview: string; heading: string; intro: string; details: { label: string; value: string; href?: string }[]; action: { label: string; path: string } | null }
 
 const ghs = (amount: { toString(): string }) => formatCurrency(amount.toString(), "GHS", "en-GH")
 
@@ -656,7 +657,7 @@ export async function notifyProductRequest(requestId: string) {
           ...(brand ? [{ label: "Brand", value: brand }] : []),
           ...(request.category ? [{ label: "Category", value: request.category.name }] : []),
           ...(request.barcode ? [{ label: "Barcode or part number", value: request.barcode }] : []),
-          ...(request.link ? [{ label: "Link", value: request.link }] : []),
+          ...(request.link ? [{ label: "Link", value: siteName(request.link), href: request.link }] : []),
           ...(request.notes ? [{ label: "Notes", value: request.notes }] : []),
           { label: "Store", value: request.organization.name },
         ],

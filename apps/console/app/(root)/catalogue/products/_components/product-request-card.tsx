@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card"
 import { Detail } from "@/components/orders/order-details"
+import RequestLink from "@/components/request-link"
 import type { ProductRequestForForm } from "@/lib/data/product-requests.data"
 
 // On the add form, the store's request it answers: what they typed that the form couldn't take (a brand or category
@@ -22,9 +23,7 @@ export default function ProductRequestCard({ request }: { request: ProductReques
         {request.categoryName && !request.categoryId && <Detail label="Category they chose">{`${request.categoryName}: pick the most specific one under it`}</Detail>}
         {request.link && (
           <Detail label="Link">
-            <a href={request.link} target="_blank" rel="noopener noreferrer" className="break-all underline-offset-4 hover:underline">
-              {request.link}
-            </a>
+            <RequestLink href={request.link} />
           </Detail>
         )}
         {request.notes && (

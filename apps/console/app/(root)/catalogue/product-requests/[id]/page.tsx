@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@work
 import { formatDate } from "@workspace/utils/date"
 import BackButton from "@/components/back-button"
 import { ProductRequestStatusBadge } from "@/components/order-badges"
+import RequestLink from "@/components/request-link"
 import { Detail } from "@/components/orders/order-details"
 import { requireConsoleAdmin } from "@/lib/auth-guard"
 import { getProductRequestDetails } from "@/lib/data/product-requests.data"
@@ -39,9 +40,9 @@ export default async function ProductRequestPage({ params }: ProductRequestPageP
 
   return (
     <div className="flex flex-col gap-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex items-end justify-between gap-4">
         <div className="grid gap-1">
-          <h1 className="text-xl font-bold md:text-2xl">{request.name}</h1>
+          <h1 className="text-xl font-bold md:text-2xl">Product request</h1>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <span>{`Asked ${formatDate(request.createdAt, "MMM d, yyyy")} by ${request.requestedBy ?? "a former member"} in ${request.storeName}`}</span>
             <ProductRequestStatusBadge status={request.status} />
@@ -62,15 +63,7 @@ export default async function ProductRequestPage({ params }: ProductRequestPageP
             <Detail label="Category">{request.categoryPath ?? notGiven}</Detail>
             <Detail label="Barcode or part number">{request.barcode ?? notGiven}</Detail>
             <div className="sm:col-span-2">
-              <Detail label="Link">
-                {request.link ? (
-                  <a href={request.link} target="_blank" rel="noopener noreferrer" className="break-all underline-offset-4 hover:underline">
-                    {request.link}
-                  </a>
-                ) : (
-                  notGiven
-                )}
-              </Detail>
+              <Detail label="Link">{request.link ? <RequestLink href={request.link} /> : notGiven}</Detail>
             </div>
             <div className="sm:col-span-2">
               <Detail label="Notes">{request.notes ? <span className="whitespace-pre-line">{request.notes}</span> : notGiven}</Detail>

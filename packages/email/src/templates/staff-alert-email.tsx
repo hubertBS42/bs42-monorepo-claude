@@ -1,4 +1,4 @@
-import { Body, Button, Container, Head, Heading, Html, Img, Preview, Section, Tailwind, Text } from "react-email"
+import { Body, Button, Container, Head, Heading, Html, Img, Link, Preview, Section, Tailwind, Text } from "react-email"
 import { DARK_FILL } from "./dark-fill.js"
 
 // Staff notifications (new orders, stock alerts, a failed exchange-rate fetch): a heading, a line of context, the
@@ -8,7 +8,8 @@ interface StaffAlertEmailProps {
   preview: string
   heading: string
   intro: string
-  details: { label: string; value: string }[]
+  /** href makes the value a link, e.g. a shop's address shown as its site's name */
+  details: { label: string; value: string; href?: string }[]
   action?: { label: string; url: string } | null
   appName: string
   /** Absolute https URL of the uploaded logo. When missing, the app name is shown as text instead. */
@@ -38,7 +39,13 @@ export const StaffAlertEmail = ({ preview, heading, intro, details, action, appN
                   {details.map((detail) => (
                     <Text key={detail.label} className="m-0 text-sm text-gray-500">
                       {`${detail.label}: `}
-                      <strong className="text-[#18181b]">{detail.value}</strong>
+                      {detail.href ? (
+                        <Link href={detail.href} className="font-bold text-[#18181b] underline">
+                          {detail.value}
+                        </Link>
+                      ) : (
+                        <strong className="text-[#18181b]">{detail.value}</strong>
+                      )}
                     </Text>
                   ))}
                 </Section>
