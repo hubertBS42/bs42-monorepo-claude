@@ -157,10 +157,11 @@ const STORE_SUSPENDED: Failure = { success: false, error: "This store is suspend
 
 // Prices the lines at the store's prices, or returns why it can't. A suspended store sells nothing, in its own
 // workspace as on the storefront. An approved trade account's discount applies when no other is set: it's the rate the
-// platform agreed, so it needs no permission, unlike a discount staff choose.
+// platform agreed, so it needs no permission, unlike a discount staff choose. At cost, each line sells at its buy price,
+// with no discount, so the profit report counts nothing made on it.
 async function priceStoreOrder(
   storeId: string,
-  input: { items: z.output<typeof previewStoreOrderSchema>["items"]; shippingGhs: number; trade?: TradeTerms | null } & DiscountInput
+  input: { items: z.output<typeof previewStoreOrderSchema>["items"]; shippingGhs: number; trade?: TradeTerms | null; atCost?: boolean } & DiscountInput
 ): Promise<StorePricing> {
   const store = await prisma.organization.findUnique({ where: { id: storeId }, select: { status: true } })
   if (store?.status !== OrganizationStatus.ACTIVE) return { ok: false, problem: STORE_SUSPENDED }
@@ -176,7 +177,17 @@ async function priceStoreOrder(
     throw error
   }
 
-  const discount = toDiscount(input) ?? (input.trade ? { type: "PERCENTAGE" as const, value: input.trade.percent } : null)
+  if (input.atCost) {
+    if (input.discountType !== "NONE") return { ok: false, problem: { success: false, error: "A sale at cost has no discount.", code: "INVALID" } }
+    const noCost = lines.filter((line) => !line.unitCostUsd)
+    if (noCost.length > 0) {
+      const names = noCost.map((line) => line.label).join(", ")
+      return { ok: false, problem: { success: false, error: `No buy price for ${names}, so it can't be sold at cost.`, code: "NO_BUY_PRICE" } }
+    }
+    lines = lines.map((line) => ({ ...line, unitPriceUsd: line.unitCostUsd! }))
+  }
+
+  const discount = input.atCost ? null : (toDiscount(input) ?? (input.trade ? { type: "PERCENTAGE" as const, value: input.trade.percent } : null))
   const priced = priceOrder({
     lines,
     exchangeRate: new Prisma.Decimal(context.rate.rate),
@@ -190,10 +201,10 @@ async function priceStoreOrder(
   return { ok: true, lines, priced, rate: context.rate, discount }
 }
 
-// Only owners and admins give discounts: creating an order alone doesn't allow one
-async function checkCreatePermissions(userId: string, storeId: string, discountType: DiscountInput["discountType"]): Promise<Failure | undefined> {
+// Only owners and admins give discounts or sell at cost: creating an order alone doesn't allow either
+async function checkCreatePermissions(userId: string, storeId: string, givesDiscount: boolean): Promise<Failure | undefined> {
   if (!(await hasStorePermission(userId, storeId, { order: ["create"] }))) return FORBIDDEN
-  if (discountType !== "NONE" && !(await hasStorePermission(userId, storeId, { order: ["update"] }))) {
+  if (givesDiscount && !(await hasStorePermission(userId, storeId, { order: ["update"] }))) {
     return { success: false, error: "Your role in this store can't give discounts.", code: "FORBIDDEN" }
   }
   return undefined
@@ -230,7 +241,7 @@ export async function previewStoreOrderAction(input: z.input<typeof previewStore
     if (!parsed.success) return invalidInput(parsed.error)
     const { storeId, customerUserId, ...rest } = parsed.data
 
-    const denied = await checkCreatePermissions(session.user.id, storeId, rest.discountType)
+    const denied = await checkCreatePermissions(session.user.id, storeId, rest.discountType !== "NONE" || !!rest.atCost)
     if (denied) return denied
 
     const result = await priceStoreOrder(storeId, { ...rest, trade: await loadTradeTerms(prisma, customerUserId ?? null) })
@@ -249,7 +260,7 @@ export async function createStoreOrderAction(input: z.input<typeof createStoreOr
     if (!parsed.success) return invalidInput(parsed.error)
     const data = parsed.data
 
-    const denied = await checkCreatePermissions(session.user.id, data.storeId, data.discountType)
+    const denied = await checkCreatePermissions(session.user.id, data.storeId, data.discountType !== "NONE")
     if (denied) return denied
 
     // A customer found by lookup must still exist; their details are copied onto the order
@@ -314,7 +325,7 @@ export async function completeCounterSaleAction(input: z.input<typeof completeCo
     if (!parsed.success) return invalidInput(parsed.error)
     const data = parsed.data
 
-    const denied = await checkCreatePermissions(session.user.id, data.storeId, data.discountType)
+    const denied = await checkCreatePermissions(session.user.id, data.storeId, data.discountType !== "NONE" || !!data.atCost)
     if (denied) return denied
 
     // A customer found by lookup must still exist; their details are copied onto the sale
@@ -323,7 +334,7 @@ export async function completeCounterSaleAction(input: z.input<typeof completeCo
     }
 
     const trade = await loadTradeTerms(prisma, data.customerUserId)
-    const result = await priceStoreOrder(data.storeId, { items: data.items, shippingGhs: 0, discountType: data.discountType, discountValue: data.discountValue, trade })
+    const result = await priceStoreOrder(data.storeId, { items: data.items, shippingGhs: 0, discountType: data.discountType, discountValue: data.discountValue, trade, atCost: data.atCost })
     if (!result.ok) return result.problem
     // The customer has paid what the page showed
     if (!result.priced.totalGhs.equals(data.expectedTotalGhs)) return { success: false, error: "The price changed. Check the new total, then complete the sale.", code: "PRICE_CHANGED" }
@@ -334,6 +345,7 @@ export async function completeCounterSaleAction(input: z.input<typeof completeCo
           createdById: session.user.id,
           customer: { userId: data.customerUserId, name: data.customerName, email: data.customerEmail.toLowerCase() || null, phone: data.customerPhone || null },
           paymentMethod: data.paymentMethod,
+          atCost: !!data.atCost,
           discount: result.discount && { ...result.discount, reason: data.discountType === "NONE" && trade ? tradeDiscount(trade).reason : data.discountReason },
           trade: trade && { accountId: trade.accountId, companyName: trade.companyName, tin: trade.tin },
           rate: { id: result.rate.id, value: new Prisma.Decimal(result.rate.rate) },

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useTransition } from "react"
+import { useEffect, useId, useState, useTransition } from "react"
 import Link from "next/link"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { CircleCheck, FileText } from "lucide-react"
@@ -12,10 +12,11 @@ import { NumberInputField, SelectField, TextInputField } from "@workspace/forms"
 import { useRevalidateOnChange } from "@workspace/forms/use-revalidate-on-change"
 import { Button, buttonVariants } from "@workspace/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card"
-import { FieldGroup } from "@workspace/ui/components/field"
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
 import { Separator } from "@workspace/ui/components/separator"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Spinner } from "@workspace/ui/components/spinner"
+import { Switch } from "@workspace/ui/components/switch"
 import { toast } from "@workspace/ui/components/toast"
 import { formatCurrency } from "@workspace/utils/currency"
 import { PaymentMethodToggle, type StaffPaymentMethod } from "@/components/orders/payment-method-toggle"
@@ -69,6 +70,9 @@ export default function CounterSaleForm({ storeId }: { storeId: string }) {
   const [isPending, startTransition] = useTransition()
   const [chosen, setChosen] = useState<Record<string, ChosenItem>>({})
   const [paymentMethod, setPaymentMethod] = useState<StaffPaymentMethod>(PaymentMethod.CASH)
+  // Every item at its buy price, with no discount: staff buying for themselves
+  const [atCost, setAtCost] = useState(false)
+  const atCostId = useId()
   const [priced, setPriced] = useState<{ key: string; preview: OrderPreview | null; error: string | null } | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [completed, setCompleted] = useState<CompletedSale | null>(null)
@@ -84,9 +88,9 @@ export default function CounterSaleForm({ storeId }: { storeId: string }) {
   const discountValue = useWatch({ control: form.control, name: "discountValue" })
 
   const itemsReady = items.length > 0 && items.every((item) => typeof item.quantity === "number" && item.quantity >= 1)
-  const discountReady = discountType === "NONE" || (typeof discountValue === "number" && discountValue > 0)
+  const discountReady = atCost || discountType === "NONE" || (typeof discountValue === "number" && discountValue > 0)
   const customerUserId = customer?.id ?? null
-  const pricingKey = JSON.stringify({ items, discountType, discountValue, customerUserId, refreshKey })
+  const pricingKey = JSON.stringify({ items, discountType, discountValue, customerUserId, atCost, refreshKey })
   // Only the answer for what's on the page now: anything older is out of date
   const preview = priced?.key === pricingKey ? priced.preview : null
   const previewError = priced?.key === pricingKey ? priced.error : null
@@ -102,8 +106,9 @@ export default function CounterSaleForm({ storeId }: { storeId: string }) {
         customerUserId,
         items: items.map((item) => ({ listingId: item.listingId, listingVariantId: item.listingVariantId ?? null, quantity: Number(item.quantity) })),
         shippingGhs: 0,
-        discountType,
+        discountType: atCost ? "NONE" : discountType,
         discountValue: typeof discountValue === "number" ? discountValue : 0,
+        atCost,
       })
         .then((response) => {
           if (!isCurrent) return
@@ -115,14 +120,14 @@ export default function CounterSaleForm({ storeId }: { storeId: string }) {
       isCurrent = false
       clearTimeout(timer)
     }
-    // pricingKey covers the items and the discount
+    // pricingKey covers the items, the discount and selling at cost
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeId, pricingKey, itemsReady, discountReady])
 
   const complete = form.handleSubmit((values) => {
     if (!preview) return
     startTransition(async () => {
-      const response = await completeCounterSaleAction({ ...values, storeId, paymentMethod, expectedTotalGhs: preview.totalGhs })
+      const response = await completeCounterSaleAction({ ...values, ...(atCost && { discountType: "NONE" as const }), storeId, paymentMethod, expectedTotalGhs: preview.totalGhs, atCost })
       if (!response.success) {
         toast.add({ title: "Unable to complete the sale", description: response.error, type: "error" })
         if (response.code === "CUSTOMER_NOT_FOUND") {
@@ -141,6 +146,7 @@ export default function CounterSaleForm({ storeId }: { storeId: string }) {
     form.reset(DEFAULT_VALUES)
     setChosen({})
     setPaymentMethod(PaymentMethod.CASH)
+    setAtCost(false)
     setPriced(null)
     setCustomer(null)
     setCompleted(null)
@@ -179,7 +185,7 @@ export default function CounterSaleForm({ storeId }: { storeId: string }) {
         <div className="grid gap-4">
           <CustomerCard storeId={storeId} form={form} customer={customer} onCustomerChange={setCustomer} />
 
-          {/* Members can't give discounts, so only owners and admins see this */}
+          {/* Members can't give discounts or sell at cost, so only owners and admins see this */}
           {isLoading ? (
             <Skeleton className="h-40 w-full" />
           ) : (
@@ -191,8 +197,15 @@ export default function CounterSaleForm({ storeId }: { storeId: string }) {
                 </CardHeader>
                 <CardContent>
                   <FieldGroup>
-                    <SelectField control={form.control} name="discountType" aria-label="Discount" options={discountOptions} />
-                    {discountType !== "NONE" && (
+                    <Field orientation="horizontal" className="rounded-lg border p-3">
+                      <FieldContent className="gap-y-1">
+                        <FieldLabel htmlFor={atCostId}>Sell at cost</FieldLabel>
+                        <FieldDescription>Every item at its buy price, for staff buying for themselves.</FieldDescription>
+                      </FieldContent>
+                      <Switch id={atCostId} checked={atCost} onCheckedChange={setAtCost} />
+                    </Field>
+                    {!atCost && <SelectField control={form.control} name="discountType" aria-label="Discount" options={discountOptions} />}
+                    {!atCost && discountType !== "NONE" && (
                       <>
                         <NumberInputField
                           control={form.control}
@@ -222,7 +235,7 @@ export default function CounterSaleForm({ storeId }: { storeId: string }) {
               <p className="text-sm text-destructive">{previewError}</p>
             ) : preview ? (
               <div className="grid gap-1.5">
-                <TotalRow label="Subtotal" amount={ghs(preview.subtotalGhs)} />
+                <TotalRow label={atCost ? "Subtotal at cost" : "Subtotal"} amount={ghs(preview.subtotalGhs)} />
                 {preview.discountAmountGhs && Number(preview.discountAmountGhs) > 0 && (
                   <TotalRow label={customer?.trade && discountType === "NONE" ? `Trade discount (${Number(customer.trade.percent)}%)` : "Discount"} amount={`−${ghs(preview.discountAmountGhs)}`} />
                 )}

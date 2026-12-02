@@ -149,6 +149,8 @@ export const previewStoreOrderSchema = z.object({
   discountValue: decimalSchema,
   // A counter sale's customer, whose trade discount applies when no other is set
   customerUserId: z.uuid().nullable().optional(),
+  // A counter sale at the items' buy prices (staff buying for themselves), with no discount
+  atCost: z.boolean().optional(),
 })
 
 export const findOrderCustomerSchema = z.object({
@@ -200,6 +202,7 @@ export { STAFF_ORDER_PAYMENT_METHODS }
 export const completeCounterSaleSchema = createStoreOrderFormSchema.extend({
   storeId: z.uuid("Invalid store ID"),
   paymentMethod: z.enum(STAFF_ORDER_PAYMENT_METHODS, "Choose how the customer paid"),
+  atCost: z.boolean().optional(),
   expectedTotalGhs: z.string().regex(/^\d+(\.\d{1,2})?$/, "Invalid total"),
 })
 
