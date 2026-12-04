@@ -66,8 +66,10 @@ const inWorkspace = (path: string, workspaceId: string | undefined) => {
 }
 
 // What a platform notice says, given which of its alerts the reader wants: most have one alert, and say nothing
-// when it isn't wanted; a stock notice lists only the kinds (low, out) its reader wants, or says nothing
-type PlatformContent = Omit<Alert, "action"> | ((wants: (alert: PlatformAlertKey) => boolean) => Omit<Alert, "action"> | null)
+// when it isn't wanted; a stock notice lists only the kinds (low, out) its reader wants, or says nothing. storeAction is
+// a page in a store's workspace instead of toPlatform's action (a stock notice from one store: its listings).
+type PlatformNotice = Omit<Alert, "action"> & { storeAction?: { label: string; path: string; storeId: string } }
+type PlatformContent = PlatformNotice | ((wants: (alert: PlatformAlertKey) => boolean) => PlatformNotice | null)
 
 const settingsWant = (settings: AppSettingsData) => (alert: PlatformAlertKey) => settings[PLATFORM_ALERTS.find((item) => item.alert === alert)!.settingsKey]
 
@@ -84,7 +86,10 @@ async function toPlatform(
   exceptUserId: string | null = null
 ) {
   const workspaceId = await platformWorkspaceId()
-  const withAction = (alert: Omit<Alert, "action">): Alert => ({ ...alert, action: action && { ...action, path: inWorkspace(action.path, workspaceId) } })
+  const withAction = ({ storeAction, ...alert }: PlatformNotice): Alert => ({
+    ...alert,
+    action: storeAction ? { label: storeAction.label, path: inWorkspace(storeAction.path, storeAction.storeId) } : action && { ...action, path: inWorkspace(action.path, workspaceId) },
+  })
   const contentFor = (wants: (alert: PlatformAlertKey) => boolean) => {
     if (alerts.length && !alerts.some(wants)) return null
     return typeof content === "function" ? content(wants) : content
@@ -108,7 +113,7 @@ async function toPlatform(
   }
   for (const { wants, userIds } of groups.values()) {
     const alert = contentFor(wants)
-    // Without a page of its own (stock alerts across stores), the platform's dashboard, which lists them
+    // Without a page of its own (stock alerts from more than one store), the platform's dashboard, which lists them
     if (alert) await addNotifications(userIds, kind, withAction(alert), inWorkspace("/", workspaceId))
   }
 
@@ -323,6 +328,7 @@ export async function notifyStockAlerts(alerts: StockAlert[]) {
         const wanted = alerts.filter((alert) => wants(alert.kind === "out" ? "OUT_OF_STOCK" : "LOW_STOCK"))
         if (wanted.length === 0) return null
         const heading = stockHeading(wanted)
+        const stores = new Set(wanted.map((alert) => alert.storeId))
         return {
           subject: stockSubject(heading, wanted),
           preview: wanted.map((alert) => alert.label).join(", "),
@@ -332,9 +338,13 @@ export async function notifyStockAlerts(alerts: StockAlert[]) {
             label: `${alert.label} (${alert.storeName})`,
             value: stockLevel(alert),
           })),
+          // Stock is kept in each store's workspace: one store's alerts open its listings, as its own team's do; a sale
+          // from several stores has no one page, so the bell opens the dashboard, which lists every store's
+          ...(stores.size === 1 && {
+            storeAction: { label: "View listings", path: `/store/listings?stock=${heading === "Out of stock" ? "out" : "low"}`, storeId: wanted[0]!.storeId },
+          }),
         }
       },
-      // Stock is kept in each store's workspace, so there's no one page to open
       null,
       "stock"
     )
