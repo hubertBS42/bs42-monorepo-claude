@@ -100,10 +100,14 @@ export const getPurchaseOrders = async (storeId: string | null, filters: Purchas
     // The notes hold the supplier's own order number, so a receipt's number finds its purchase order, with or without
     // the "#" receipts print before it
     const searchText = search?.replaceAll("#", "").trim()
-    const searchIds = searchText ? await idsMatching("purchase_order", ["reference", "notes"], searchText) : null
+    // It also finds the orders holding an item: by the name and SKU on the line, which keep what it was ordered as,
+    // or by its product as it is now (renamed since, a variant's SKU, a barcode)
+    const [searchIds, itemIds, productIds] = searchText
+      ? await Promise.all([idsMatching("purchase_order", ["reference", "notes"], searchText), idsMatching("purchase_order_item", ["productName", "sku"], searchText), productIdsMatching(searchText, { barcodes: true })])
+      : [null, null, null]
     const where: Prisma.PurchaseOrderWhereInput = {
       ...(organizationId && { organizationId }),
-      ...(searchIds && { id: { in: searchIds } }),
+      ...(searchIds && { OR: [{ id: { in: searchIds } }, { items: { some: { id: { in: itemIds ?? [] } } } }, { items: { some: { storeListing: { productId: { in: productIds ?? [] } } } } }] }),
       ...(supplierId && { supplierId }),
       // Overdue sets the statuses it allows; a status filter narrows them further
       AND: [...(status ? [{ status }] : []), ...(overdue ? [overduePurchaseOrderWhere(getRateDate())] : [])],

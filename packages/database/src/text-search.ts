@@ -12,6 +12,7 @@ type SearchableColumns = {
   organization: "name"
   product: "name" | "sku"
   purchase_order: "reference" | "notes"
+  purchase_order_item: "productName" | "sku"
   quote: "reference" | "customerName" | "customerEmail" | "tradeCompanyName"
   review: "title"
   supplier: "name"
