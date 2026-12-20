@@ -7,6 +7,7 @@ import type { Prisma } from "@workspace/db/client"
 import { PurchaseOrderStatus, SpecType } from "@workspace/db/enums"
 
 import { pickOffers, type Offer, type ProductCardData, type SpecValue, type StockState } from "@/lib/product-cards"
+import { cached } from "@/lib/cache"
 
 // Which products a page lists: a category's (with the categories under it), a brand's, a search's, those a store
 // features (the homepage), one product (its page), or a wish list's, or everything on sale
@@ -207,5 +208,5 @@ export async function queryProductCards(scope: ProductScope): Promise<ProductCar
   })
 }
 
-// The same, cached for a minute, for the shared pages: an order checks stock and prices again
-export const loadProductCards = unstable_cache(queryProductCards, ["store-product-cards"], { revalidate: 60 })
+// The same, cached (lib/cache.ts), for the shared pages: an order checks stock and prices again
+export const loadProductCards = unstable_cache(queryProductCards, ["store-product-cards"], cached)

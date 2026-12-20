@@ -7,6 +7,7 @@ import { matchesSearch, squashText } from "@workspace/ui/lib/search"
 import { queryProductCards } from "@/lib/data/product-cards"
 import { isInStock, type Offer } from "@/lib/product-cards"
 import { SUGGESTIONS_SHOWN } from "@/lib/search-suggestions"
+import { cached } from "@/lib/cache"
 
 type IndexEntry = { id: string; name: string; slug: string; brandName: string; image: string | null; offer: Offer; codes: string[] }
 
@@ -23,7 +24,7 @@ export const loadSearchIndex = unstable_cache(
     return cards.map((card) => ({ id: card.id, name: card.name, slug: card.slug, brandName: card.brand.name, image: card.offers[0]!.image ?? card.image, offer: card.offers[0]!, codes: codes.get(card.id) ?? [] }))
   },
   ["store-search-index"],
-  { revalidate: 60 }
+  cached
 )
 
 // The same products /search finds (the name, SKU or barcode, including the variants'): what the text identifies exactly

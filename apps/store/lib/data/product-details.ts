@@ -4,6 +4,7 @@ import { unstable_cache } from "next/cache"
 import { installationFee, loadCategoryFees } from "@workspace/commerce/installation"
 import { InstallationOption } from "@workspace/db/enums"
 import { prisma } from "@workspace/db"
+import { cached } from "@/lib/cache"
 
 // What only the product page shows, beyond its card (lib/data/product-cards.ts, which decides whether customers can
 // see it at all). Variants are keyed by id, for the variant the page has picked.
@@ -43,7 +44,7 @@ export const getProductDetails = unstable_cache(
     }
   },
   ["store-product-details"],
-  { revalidate: 60 }
+  cached
 )
 
 export type ProductDetails = Awaited<ReturnType<typeof getProductDetails>>

@@ -2,10 +2,11 @@ import "server-only"
 
 import { unstable_cache } from "next/cache"
 import { prisma } from "@workspace/db"
+import { cached } from "@/lib/cache"
 
 // The product's "pairs well with" list: its own if it has one, else the nearest category's up the tree (categoryIds,
 // nearest first) that has one. Ids only, in the list's order; the page loads their cards, which leaves out what isn't
-// on sale. Cached for a minute like the rest of the storefront.
+// on sale. Cached like the rest of the storefront (lib/cache.ts).
 export const getPairedProductIds = unstable_cache(
   async (productId: string, categoryIds: string[]): Promise<string[]> => {
     const rows = await prisma.productPairing.findMany({
@@ -18,5 +19,5 @@ export const getPairedProductIds = unstable_cache(
     return list.map((row) => row.pairedProductId).filter((id) => id !== productId)
   },
   ["store-pairings"],
-  { revalidate: 60 }
+  cached
 )

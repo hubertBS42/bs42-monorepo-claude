@@ -4,6 +4,7 @@ import slugify from "slugify"
 // removeFiles runs after the delete has committed and never throws
 import { removeFiles } from "@workspace/storage"
 import { PLATFORM_ORGANIZATION_SLUG } from "@workspace/contracts"
+import { isStorefrontWrite, reportStorefrontChange } from "./storefront-changes"
 
 type ModelType = "organization" | "brand" | "category" | "product" | "blogPost"
 type SlugClient = PrismaClient | Prisma.TransactionClient
@@ -663,6 +664,18 @@ function createPrisma() {
           })
 
           await removeFiles(files)
+          return result
+        },
+      },
+    },
+  }).$extends({
+    // Tells the storefront its cache is out of date (storefront-changes.ts). A separate layer, so it also sees the
+    // writes the hooks above make through `query`.
+    query: {
+      $allModels: {
+        async $allOperations({ model, operation, args, query }) {
+          const result = await query(args)
+          if (isStorefrontWrite(model, operation)) reportStorefrontChange()
           return result
         },
       },

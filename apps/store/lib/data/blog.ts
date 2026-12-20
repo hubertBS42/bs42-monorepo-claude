@@ -3,9 +3,9 @@ import "server-only"
 import { unstable_cache } from "next/cache"
 import { prisma } from "@workspace/db"
 import { Status } from "@workspace/db/enums"
+import { cached } from "@/lib/cache"
 
-// The blog's published posts. Cached like the rest of the storefront's data (60 s): the console can't clear another
-// app's cache. Dates are ISO strings, as the cache keeps JSON.
+// The blog's published posts. Cached like the rest of the storefront's data (lib/cache.ts). Dates are ISO strings, as the cache keeps JSON.
 
 export interface BlogPostCard {
   slug: string
@@ -33,7 +33,7 @@ export const getBlogPosts = unstable_cache(
     return posts.map(toCard)
   },
   ["store-blog-posts"],
-  { revalidate: 60 }
+  cached
 )
 
 // A published post by its slug, or null
@@ -43,5 +43,5 @@ export const getBlogPost = unstable_cache(
     return post && { ...toCard(post), body: post.body, updatedAt: post.updatedAt.toISOString() }
   },
   ["store-blog-post"],
-  { revalidate: 60 }
+  cached
 )

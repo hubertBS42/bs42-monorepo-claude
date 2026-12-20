@@ -76,7 +76,7 @@ export function ReviewForm({ productId, productSlug, initial, isEdit }: { produc
       }
       toast.add({
         title: isEdit ? "Review updated" : "Thanks for your review",
-        description: result.data.published ? "It shows on the product's page within a minute." : "Your review stays hidden, as before.",
+        description: result.data.published ? "It shows on the product's page in a few seconds." : "Your review stays hidden, as before.",
         type: "success",
       })
       router.push("/account/reviews")

@@ -2,6 +2,7 @@ import "server-only"
 
 import { unstable_cache } from "next/cache"
 import { prisma } from "@workspace/db"
+import { cached } from "@/lib/cache"
 
 // How far back the homepage's best sellers look
 export const BEST_SELLERS_DAYS = 90
@@ -12,8 +13,8 @@ export const BEST_SELLERS_MIN_CUSTOMERS = 5
 // Products by how many different customers bought them in the last BEST_SELLERS_DAYS (paid as the console's dashboard
 // counts it, not cancelled), most first, then by orders. A customer is the order's email, else its phone, else its
 // account, so one buyer's repeat orders count once. Ids only: the homepage loads the cards, which keeps only what's on
-// sale. Counting distinct customers across an order's columns is beyond Prisma's groupBy, so it's SQL. Cached for an
-// hour: it moves slowly.
+// sale. Counting distinct customers across an order's columns is beyond Prisma's groupBy, so it's SQL. Cached for a
+// day like the rest (lib/cache.ts): it moves slowly.
 export const getBestSellerIds = unstable_cache(
   async (): Promise<string[]> => {
     const since = new Date(Date.now() - BEST_SELLERS_DAYS * 86_400_000)
@@ -31,5 +32,5 @@ export const getBestSellerIds = unstable_cache(
     return rows.map((row) => row.productId)
   },
   ["store-best-seller-ids-by-customers"],
-  { revalidate: 3600 }
+  cached
 )

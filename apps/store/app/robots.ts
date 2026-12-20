@@ -4,7 +4,7 @@ import { BLOCKED_BOTS } from "@/lib/bot-rules"
 import { siteUrl } from "@/lib/structured-data"
 
 // Made again as the app runs, so the sitemap's address is the running app's STORE_AUTH_URL, not the build's
-export const revalidate = 60
+export const revalidate = 86400
 
 // Category and brand pages with a query (filters, sorting, later pages) stay out of crawlers' way: the filters are
 // links, so every combination is an address, and each already names its plain page as canonical. Products reach

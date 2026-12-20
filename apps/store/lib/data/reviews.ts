@@ -4,8 +4,9 @@ import { unstable_cache } from "next/cache"
 import { prisma } from "@workspace/db"
 import type { Prisma } from "@workspace/db/client"
 import { ReviewStatus } from "@workspace/db/enums"
+import { cached } from "@/lib/cache"
 
-// A product's published reviews, as its page shows them. Cached for a minute, like the rest of the storefront; the
+// A product's published reviews, as its page shows them. Cached like the rest of the storefront (lib/cache.ts); the
 // author's own account pages read theirs straight from the database.
 
 export const REVIEW_SORTS = ["newest", "highest", "lowest"] as const
@@ -42,7 +43,7 @@ export const getReviewSummary = unstable_cache(
     }
   },
   ["store-review-summary"],
-  { revalidate: 60 }
+  cached
 )
 
 export type ReviewSummary = Awaited<ReturnType<typeof getReviewSummary>>
@@ -68,7 +69,7 @@ export const getProductReviews = unstable_cache(
     }
   },
   ["store-product-reviews"],
-  { revalidate: 60 }
+  cached
 )
 
 export type ProductReview = Awaited<ReturnType<typeof getProductReviews>>["reviews"][number]

@@ -27,6 +27,7 @@ export const BLOCKED_BOTS = [
   "HaloBot",
   "ImagesiftBot",
   "Timpibot",
+  "AteveSearch",
 ] as const
 
 const blockedBotPattern = new RegExp(BLOCKED_BOTS.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i")

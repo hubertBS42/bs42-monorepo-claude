@@ -3,6 +3,7 @@ import "server-only"
 import { unstable_cache } from "next/cache"
 import { prisma } from "@workspace/db"
 import { Status } from "@workspace/db/enums"
+import { cached } from "@/lib/cache"
 
 // A published brand by its slug, or null
 export const getBrand = unstable_cache(
@@ -12,5 +13,5 @@ export const getBrand = unstable_cache(
       select: { id: true, name: true, slug: true, logo: true, description: true, website: true },
     }),
   ["store-brand"],
-  { revalidate: 60 }
+  cached
 )

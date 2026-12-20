@@ -7,7 +7,7 @@ import { getLegalPages } from "@/lib/settings"
 import { siteUrl } from "@/lib/structured-data"
 
 // Rebuilt as often as the data caches it reads expire (lib/data)
-export const revalidate = 60
+export const revalidate = 86400
 
 // Every page customers can reach: the homepage, the trade, contact, VoIP and Academy pages, each category with something on sale, each brand with something on
 // sale, each product with an offer, the blog and its published posts, and the Terms and Privacy pages once they're written. Search results are left out (they're noindex).

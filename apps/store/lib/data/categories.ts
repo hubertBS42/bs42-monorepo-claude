@@ -3,6 +3,7 @@ import "server-only"
 import { unstable_cache } from "next/cache"
 import { customerVisibleListingWhere, getVisibleCategoryIds } from "@workspace/commerce/visibility"
 import { prisma } from "@workspace/db"
+import { cached } from "@/lib/cache"
 
 export interface CategoryRow {
   id: string
@@ -45,7 +46,7 @@ const loadCategoryRows = unstable_cache(
     return visible.map(({ id, name, slug, description, image, isFeatured, parentId }) => ({ id, name, slug, description, image, isFeatured, parentId, productCount: subtreeCount(id) }))
   },
   ["store-categories"],
-  { revalidate: 60 }
+  cached
 )
 
 export interface CategoryTree {
@@ -97,7 +98,7 @@ export const getFilterSpecs = unstable_cache(
     return specs.sort((a, b) => pathIds.indexOf(a.categoryId) - pathIds.indexOf(b.categoryId))
   },
   ["store-filter-specs"],
-  { revalidate: 60 }
+  cached
 )
 
 // Every spec a category's products can have, in the same order: the comparison page's rows
@@ -111,7 +112,7 @@ export const getCategorySpecs = unstable_cache(
     return specs.sort((a, b) => pathIds.indexOf(a.categoryId) - pathIds.indexOf(b.categoryId))
   },
   ["store-category-specs"],
-  { revalidate: 60 }
+  cached
 )
 
 // A product photo for each category (from its own products and those under it), for the phone homepage's round icons:
@@ -137,7 +138,7 @@ export const getCategoryPhotos = unstable_cache(
     return photos
   },
   ["store-category-photos"],
-  { revalidate: 60 }
+  cached
 )
 
 // The homepage carousel's slides: featured categories with something on sale, in menu order (each top-level category,

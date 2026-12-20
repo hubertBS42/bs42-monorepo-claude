@@ -17,7 +17,7 @@ import { getAppSettings, getLegalPages, getStoreName } from "@/lib/settings"
 
 // Pages without search params (the homepage) are built ahead, then rebuilt at most this often, as the data caches
 // expire (lib/settings.ts)
-export const revalidate = 60
+export const revalidate = 86400
 
 // Text in Arimo and headings in Rajdhani, as on the old bs42.net
 const fontSans = Arimo({ subsets: ["latin"], variable: "--font-sans" })
