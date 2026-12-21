@@ -208,5 +208,29 @@ export async function queryProductCards(scope: ProductScope): Promise<ProductCar
   })
 }
 
-// The same, cached (lib/cache.ts), for the shared pages: an order checks stock and prices again
-export const loadProductCards = unstable_cache(queryProductCards, ["store-product-cards"], cached)
+// Everything on sale, cached in one piece (lib/cache.ts), with the products some store features. Pages take their
+// products from it rather than caching each scope apart: a crawler going from product to product would otherwise miss
+// the cache on each and wake the database.
+const loadCatalogue = unstable_cache(
+  async () => {
+    const cards = await queryProductCards({ all: true })
+    const featured = await queryProductCards({ featured: true })
+    return { cards, featuredIds: featured.map((card) => card.id) }
+  },
+  ["store-catalogue"],
+  cached
+)
+
+// The products in a scope, from the cached catalogue, for the shared pages: an order checks stock and prices again
+export async function loadProductCards(scope: ProductScope): Promise<ProductCardData[]> {
+  const { cards, featuredIds } = await loadCatalogue()
+  if ("all" in scope) return cards
+  if ("slug" in scope) return cards.filter((card) => card.slug === scope.slug)
+  if ("brandId" in scope) return cards.filter((card) => card.brand.id === scope.brandId)
+  if ("categoryIds" in scope) {
+    const ids = new Set(scope.categoryIds)
+    return cards.filter((card) => ids.has(card.categoryId))
+  }
+  const ids = new Set("featured" in scope ? featuredIds : "productIds" in scope ? scope.productIds : await productIdsMatching(scope.search, { barcodes: true }))
+  return cards.filter((card) => ids.has(card.id))
+}

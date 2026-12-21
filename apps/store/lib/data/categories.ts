@@ -86,34 +86,28 @@ export function subtreeIds(node: CategoryNode): string[] {
   return [node.id, ...node.children.flatMap(subtreeIds)]
 }
 
-// The specs a category's page filters by: its own and those of the categories above it, the top one's first, each
-// category's by position then name
-export const getFilterSpecs = unstable_cache(
-  async (pathIds: string[]) => {
-    const specs = await prisma.categorySpec.findMany({
-      where: { categoryId: { in: pathIds }, isFilterable: true },
+// Every category's specs, cached in one piece (lib/cache.ts), each category's by position then name
+const loadSpecs = unstable_cache(
+  () =>
+    prisma.categorySpec.findMany({
       orderBy: [{ position: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, categoryId: true },
-    })
-    return specs.sort((a, b) => pathIds.indexOf(a.categoryId) - pathIds.indexOf(b.categoryId))
-  },
-  ["store-filter-specs"],
+      select: { id: true, name: true, categoryId: true, isFilterable: true },
+    }),
+  ["store-category-specs-all"],
   cached
 )
 
+// The specs along a category's path (pathIds, top first): the top one's first, each category's by position then name
+async function pathSpecs(pathIds: string[], filterableOnly: boolean) {
+  const specs = (await loadSpecs()).filter((spec) => pathIds.includes(spec.categoryId) && (!filterableOnly || spec.isFilterable))
+  return specs.sort((a, b) => pathIds.indexOf(a.categoryId) - pathIds.indexOf(b.categoryId)).map(({ id, name, categoryId }) => ({ id, name, categoryId }))
+}
+
+// The specs a category's page filters by: its own and those of the categories above it
+export const getFilterSpecs = (pathIds: string[]) => pathSpecs(pathIds, true)
+
 // Every spec a category's products can have, in the same order: the comparison page's rows
-export const getCategorySpecs = unstable_cache(
-  async (pathIds: string[]) => {
-    const specs = await prisma.categorySpec.findMany({
-      where: { categoryId: { in: pathIds } },
-      orderBy: [{ position: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, categoryId: true },
-    })
-    return specs.sort((a, b) => pathIds.indexOf(a.categoryId) - pathIds.indexOf(b.categoryId))
-  },
-  ["store-category-specs"],
-  cached
-)
+export const getCategorySpecs = (pathIds: string[]) => pathSpecs(pathIds, false)
 
 // A product photo for each category (from its own products and those under it), for the phone homepage's round icons:
 // category images are wide banners, and most categories have none. A featured product first, then one in stock, then

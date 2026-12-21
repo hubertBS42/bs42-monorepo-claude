@@ -2,7 +2,6 @@ import "server-only"
 
 import { unstable_cache } from "next/cache"
 import { prisma } from "@workspace/db"
-import type { Prisma } from "@workspace/db/client"
 import { ReviewStatus } from "@workspace/db/enums"
 import { cached } from "@/lib/cache"
 
@@ -22,55 +21,56 @@ export function reviewerName(name: string | null) {
   return parts.length === 1 ? parts[0]! : `${parts[0]} ${parts.at(-1)![0]!.toUpperCase()}.`
 }
 
-const ORDER_BY: Record<ReviewSort, Prisma.ReviewOrderByWithRelationInput[]> = {
-  newest: [{ createdAt: "desc" }],
-  highest: [{ rating: "desc" }, { createdAt: "desc" }],
-  lowest: [{ rating: "asc" }, { createdAt: "desc" }],
+// Every published review and the ratings Product keeps, cached in one piece (lib/cache.ts) rather than per product
+// and page: a crawler going from product to product would otherwise wake the database on each
+const loadPublishedReviews = unstable_cache(
+  async () => {
+    const [reviews, products] = await Promise.all([
+      prisma.review.findMany({
+        where: { status: ReviewStatus.PUBLISHED },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, productId: true, rating: true, title: true, body: true, variantLabel: true, createdAt: true, user: { select: { name: true } } },
+      }),
+      prisma.product.findMany({ where: { numReviews: { gt: 0 } }, select: { id: true, rating: true, numReviews: true } }),
+    ])
+    return {
+      reviews: reviews.map(({ user, createdAt, ...review }) => ({ ...review, author: reviewerName(user.name), createdAt: createdAt.toISOString() })),
+      ratings: Object.fromEntries(products.map((product) => [product.id, { average: product.rating.toFixed(1), count: product.numReviews }])),
+    }
+  },
+  ["store-reviews"],
+  cached
+)
+
+// Newest first, as loaded; the others by rating, then newest
+const SORTERS: Record<ReviewSort, (a: { rating: number; createdAt: string }, b: { rating: number; createdAt: string }) => number> = {
+  newest: () => 0,
+  highest: (a, b) => b.rating - a.rating,
+  lowest: (a, b) => a.rating - b.rating,
 }
 
 // The average and count, as Product keeps them, and how many reviews gave each rating, 5 down to 1
-export const getReviewSummary = unstable_cache(
-  async (productId: string) => {
-    const [product, groups] = await Promise.all([
-      prisma.product.findUniqueOrThrow({ where: { id: productId }, select: { rating: true, numReviews: true } }),
-      prisma.review.groupBy({ by: ["rating"], where: { productId, status: ReviewStatus.PUBLISHED }, _count: true }),
-    ])
-    const counts = new Map(groups.map((group) => [group.rating, group._count]))
-    return {
-      average: product.rating.toFixed(1),
-      count: product.numReviews,
-      breakdown: [5, 4, 3, 2, 1].map((rating) => ({ rating, count: counts.get(rating) ?? 0 })),
-    }
-  },
-  ["store-review-summary"],
-  cached
-)
+export async function getReviewSummary(productId: string) {
+  const { reviews, ratings } = await loadPublishedReviews()
+  const counts = new Map<number, number>()
+  for (const review of reviews) if (review.productId === productId) counts.set(review.rating, (counts.get(review.rating) ?? 0) + 1)
+  const { average, count } = ratings[productId] ?? { average: (0).toFixed(1), count: 0 }
+  return { average, count, breakdown: [5, 4, 3, 2, 1].map((rating) => ({ rating, count: counts.get(rating) ?? 0 })) }
+}
 
 export type ReviewSummary = Awaited<ReturnType<typeof getReviewSummary>>
 
-export const getProductReviews = unstable_cache(
-  async (productId: string, sort: ReviewSort, page: number) => {
-    const where = { productId, status: ReviewStatus.PUBLISHED }
-    const total = await prisma.review.count({ where })
-    const pageCount = Math.max(1, Math.ceil(total / REVIEWS_PAGE_SIZE))
-    const current = Math.min(Math.max(1, page), pageCount)
-    const reviews = await prisma.review.findMany({
-      where,
-      orderBy: ORDER_BY[sort],
-      skip: (current - 1) * REVIEWS_PAGE_SIZE,
-      take: REVIEWS_PAGE_SIZE,
-      select: { id: true, rating: true, title: true, body: true, variantLabel: true, createdAt: true, user: { select: { name: true } } },
-    })
-    return {
-      total,
-      page: current,
-      pageCount,
-      reviews: reviews.map(({ user, createdAt, ...review }) => ({ ...review, author: reviewerName(user.name), createdAt: createdAt.toISOString() })),
-    }
-  },
-  ["store-product-reviews"],
-  cached
-)
+export async function getProductReviews(productId: string, sort: ReviewSort, page: number) {
+  const all = (await loadPublishedReviews()).reviews.filter((review) => review.productId === productId)
+  const pageCount = Math.max(1, Math.ceil(all.length / REVIEWS_PAGE_SIZE))
+  const current = Math.min(Math.max(1, page), pageCount)
+  // Array sort is stable, so equal ratings stay newest first
+  const reviews = [...all]
+    .sort(SORTERS[sort])
+    .slice((current - 1) * REVIEWS_PAGE_SIZE, current * REVIEWS_PAGE_SIZE)
+    .map(({ productId: _productId, ...review }) => review)
+  return { total: all.length, page: current, pageCount, reviews }
+}
 
 export type ProductReview = Awaited<ReturnType<typeof getProductReviews>>["reviews"][number]
 
