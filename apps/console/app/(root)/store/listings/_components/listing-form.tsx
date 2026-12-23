@@ -204,7 +204,13 @@ const ListingForm = ({ storeId, data, storefrontLink }: ListingFormProps) => {
               <Card>
                 <CardHeader>
                   <CardTitle>Inventory</CardTitle>
-                  <CardDescription>{product.hasVariants ? "Stock is set per variant below." : "This store's stock of the product."}</CardDescription>
+                  <CardDescription>
+                    {product.hasVariants
+                      ? isEditing
+                        ? "Stock is set per variant below."
+                        : "Stock is set per variant below: what's in the store now, not what's on order."
+                      : "This store's stock of the product."}
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <FieldGroup>
@@ -217,7 +223,16 @@ const ListingForm = ({ storeId, data, storefrontLink }: ListingFormProps) => {
                       description={product.hasVariants ? "Count stock and warn when it runs low, for every variant" : "Count stock and warn when it runs low"}
                     />
                     <div className="grid gap-5 sm:grid-cols-2">
-                      {!product.hasVariants && <NumberInputField control={form.control} label="Stock" name="stock" disabled={isPending || !trackInventory} />}
+                      {!product.hasVariants && (
+                        <NumberInputField
+                          control={form.control}
+                          label="Stock"
+                          name="stock"
+                          // Staff were entering what they had just ordered, which receiving the purchase order then added again
+                          description={isEditing ? undefined : "What's in the store now. Stock on order is added when it's received."}
+                          disabled={isPending || !trackInventory}
+                        />
+                      )}
                       <NumberInputField
                         control={form.control}
                         label="Low stock alert"
